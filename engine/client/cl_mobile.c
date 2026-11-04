@@ -97,6 +97,29 @@ static void GAME_EXPORT pfnSetCustomClientID( const char *id )
 	// deprecated
 }
 
+static void pfnShowWebView( const char *html )
+{
+#if XASH_ANDROID
+	Android_ShowWebView( html );
+#endif
+}
+
+static void pfnHideWebView( void )
+{
+#if XASH_ANDROID
+	Android_HideWebView();
+#endif
+}
+
+static int pfnIsWebViewVisible( void )
+{
+#if XASH_ANDROID
+	return Android_IsWebViewVisible();
+#else
+	return 0;
+#endif
+}
+
 static const mobile_engfuncs_t gMobileEngfuncs =
 {
 	MOBILITY_API_VERSION,
@@ -112,7 +135,10 @@ static const mobile_engfuncs_t gMobileEngfuncs =
 	Sys_Warn,
 	Sys_GetNativeObject,
 	pfnSetCustomClientID,
-	pfnParseFileSafe
+	pfnParseFileSafe,
+	pfnShowWebView,
+	pfnHideWebView,
+	pfnIsWebViewVisible
 };
 
 qboolean Mobile_Init( void )

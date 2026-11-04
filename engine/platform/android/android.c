@@ -34,6 +34,9 @@ struct jnimethods_s
 	jmethodID loadAndroidID;
 	jmethodID getAndroidID;
 	jmethodID saveAndroidID;
+	jmethodID webviewShow;
+	jmethodID webviewHide;
+	jmethodID webviewVisible;
 } jni;
 
 void Android_Init( void )
@@ -47,6 +50,9 @@ void Android_Init( void )
 	jni.loadAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "loadAndroidID", "()Ljava/lang/String;" );
 	jni.getAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "getAndroidID", "()Ljava/lang/String;" );
 	jni.saveAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "saveAndroidID", "(Ljava/lang/String;)V" );
+	jni.webviewShow = (*jni.env)->GetMethodID( jni.env, jni.actcls, "webviewShow", "(Ljava/lang/String;)V" );
+	jni.webviewHide = (*jni.env)->GetMethodID( jni.env, jni.actcls, "webviewHide", "()V" );
+	jni.webviewVisible = (*jni.env)->GetMethodID( jni.env, jni.actcls, "webviewVisible", "()Z" );
 
 	SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
 	SDL_SetHint( SDL_HINT_JOYSTICK_HIDAPI_STEAM, "1" );
@@ -128,6 +134,56 @@ void Android_SaveID( const char *id )
 	jstring JStr = (*jni.env)->NewStringUTF( jni.env, id );
 	(*jni.env)->CallVoidMethod( jni.env, jni.activity, jni.saveAndroidID, JStr );
 	(*jni.env)->DeleteLocalRef( jni.env, JStr );
+}
+
+/*
+========================
+Android_ShowWebView
+
+Shows an HTML page over the game surface using the Activity's WebView.
+Runs the call on the UI thread through the activity's own addContentView
+so the SDL surface keeps rendering underneath.
+========================
+*/
+void Android_ShowWebView( const char *html )
+{
+	jstring jhtml;
+
+	if( !jni.env || !jni.activity || !jni.webviewShow )
+		return;
+
+	if( !COM_CheckString( html ) )
+		return;
+
+	jhtml = (*jni.env)->NewStringUTF( jni.env, html );
+	(*jni.env)->CallVoidMethod( jni.env, jni.activity, jni.webviewShow, jhtml );
+	(*jni.env)->DeleteLocalRef( jni.env, jhtml );
+}
+
+/*
+========================
+Android_HideWebView
+========================
+*/
+void Android_HideWebView( void )
+{
+	if( !jni.env || !jni.activity || !jni.webviewHide )
+		return;
+
+	(*jni.env)->CallVoidMethod( jni.env, jni.activity, jni.webviewHide );
+}
+
+/*
+========================
+Android_IsWebViewVisible
+========================
+*/
+qboolean Android_IsWebViewVisible( void )
+{
+	if( !jni.env || !jni.activity || !jni.webviewVisible )
+		return false;
+
+	return (*jni.env)->CallBooleanMethod( jni.env, jni.activity, jni.webviewVisible ) ? true : false;
 }
 
 /*
