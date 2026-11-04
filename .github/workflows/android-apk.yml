@@ -1,0 +1,26 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'engine/**'
+      - 'scripts/gha/**'
+      - '.github/workflows/android-apk.yml'
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - name: Install dependencies
+      run: bash scripts/gha/deps_android.sh
+    - name: Build engine
+      run: bash scripts/gha/build_android.sh
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: xash3d-fwgs-android
+        path: artifacts/xash3d-fwgs-android.apk
