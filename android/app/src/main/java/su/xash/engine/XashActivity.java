@@ -7,9 +7,17 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings.Secure;
+import android.graphics.Color;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import org.libsdl.app.SDLActivity;
 
@@ -22,6 +30,11 @@ public class XashActivity extends SDLActivity {
 	private boolean mUseVolumeKeys;
 	private String mPackageName;
 	private static final String TAG = "XashActivity";
+
+	// In-game HTML overlay. Lives above the SDL surface inside the same
+	// Activity, so the engine keeps running while the page is displayed.
+	private FrameLayout mWebViewContainer;
+	private WebView mWebView;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -50,6 +63,83 @@ public class XashActivity extends SDLActivity {
 	@Override
 	protected String[] getLibraries() {
 		return new String[]{"SDL2", "xash"};
+	}
+
+	/*
+	 * In-game HTML overlay, called from native code through JNI.
+	 * The page is shown above the SDL surface inside this Activity, so the
+	 * engine keeps rendering and the network connection stays alive.
+	 */
+
+	private void ensureWebView() {
+		if (mWebViewContainer != null)
+			return;
+
+		FrameLayout root = new FrameLayout(this);
+		root.setBackgroundColor(Color.BLACK);
+		root.setVisibility(View.GONE);
+
+		WebView wv = new WebView(this);
+		WebSettings ws = wv.getSettings();
+		ws.setJavaScriptEnabled(true);
+		ws.setDomStorageEnabled(true);
+		ws.setAllowFileAccess(true);
+		ws.setLoadWithOverviewMode(true);
+		ws.setUseWideViewPort(true);
+		ws.setBuiltInZoomControls(true);
+		ws.setDisplayZoomControls(false);
+		wv.setBackgroundColor(Color.BLACK);
+		wv.setWebViewClient(new WebViewClient());
+		wv.addJavascriptInterface(new JsBridge(), "xash");
+
+		root.addView(wv, new FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams.MATCH_PARENT));
+
+		mWebViewContainer = root;
+		mWebView = wv;
+
+		addContentView(root, new FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT,
+			ViewGroup.LayoutParams.MATCH_PARENT));
+	}
+
+	// Called from the engine thread: show HTML over the game.
+	public void webviewShow(final String html) {
+		runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				ensureWebView();
+				mWebView.loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null);
+				mWebViewContainer.setVisibility(View.VISIBLE);
+				mWebViewContainer.bringToFront();
+				mWebView.requestFocus();
+			}
+		});
+	}
+
+	// Called from the engine thread: hide the overlay, game input comes back.
+	public void webviewHide() {
+		runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				if (mWebViewContainer != null)
+					mWebViewContainer.setVisibility(View.GONE);
+			}
+		});
+	}
+
+	// Called from the engine thread: is the overlay on screen right now?
+	public boolean webviewVisible() {
+		return mWebViewContainer != null && mWebViewContainer.getVisibility() == View.VISIBLE;
+	}
+
+	// Lets a page close itself, e.g. a "close" button in server MOTD.
+	private class JsBridge {
+		@JavascriptInterface
+		public void close() {
+			webviewHide();
+		}
 	}
 
 	@SuppressLint("HardwareIds")
