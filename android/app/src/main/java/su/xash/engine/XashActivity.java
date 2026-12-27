@@ -3,13 +3,25 @@ package su.xash.engine;
 import android.annotation.SuppressLint;
 import android.content.pm.ActivityInfo;
 import android.content.res.AssetManager;
+import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings.Secure;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
 
@@ -22,6 +34,11 @@ public class XashActivity extends SDLActivity {
 	private boolean mUseVolumeKeys;
 	private String mPackageName;
 	private static final String TAG = "XashActivity";
+
+	// In-game MOTD WebView overlay
+	private FrameLayout mWebViewContainer;
+	private WebView mWebView;
+	private volatile boolean mWebViewVisible;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -38,6 +55,13 @@ public class XashActivity extends SDLActivity {
 
 	@Override
 	public void onDestroy() {
+		if (mWebView != null) {
+			mWebView.stopLoading();
+			mWebView.destroy();
+			mWebView = null;
+		}
+		mWebViewContainer = null;
+
 		super.onDestroy();
 
 		// Now that we don't exit from native code, we need to exit here, resetting
@@ -64,6 +88,130 @@ public class XashActivity extends SDLActivity {
 
 	private String loadAndroidID() {
 		return getSharedPreferences("xash_preferences", MODE_PRIVATE).getString("xash_id", "");
+	}
+
+	/**
+	 * Creates the WebView overlay on the UI thread. Untrusted HTML comes from a
+	 * game server, so file/content access, file-url cross-origin access and
+	 * JavaScript bridges stay disabled; navigation is limited to http/https.
+	 */
+	@SuppressWarnings("deprecation")
+	private void createWebViewOverlay() {
+		ViewGroup root = findViewById(android.R.id.content);
+		if (root == null || mWebViewContainer != null) {
+			return;
+		}
+
+		FrameLayout container = new FrameLayout(this);
+		container.setBackgroundColor(Color.BLACK);
+		container.setVisibility(View.GONE);
+
+		WebView webView = new WebView(this);
+		WebSettings settings = webView.getSettings();
+		settings.setJavaScriptEnabled(true);
+		settings.setDomStorageEnabled(false);
+		settings.setAllowFileAccess(false);
+		settings.setAllowContentAccess(false);
+		settings.setAllowFileAccessFromFileURLs(false);
+		settings.setAllowUniversalAccessFromFileURLs(false);
+		settings.setSupportMultipleWindows(false);
+		settings.setGeolocationEnabled(false);
+		settings.setSaveFormData(false);
+		settings.setMediaPlaybackRequiresUserGesture(true);
+		settings.setBuiltInZoomControls(false);
+		webView.setBackgroundColor(Color.BLACK);
+
+		webView.setWebViewClient(new WebViewClient() {
+			private boolean isAllowed(Uri uri) {
+				if (uri == null) return false;
+				String scheme = uri.getScheme();
+				return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) || "about".equalsIgnoreCase(scheme);
+			}
+
+			@Override
+			public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+				return !isAllowed(request.getUrl());
+			}
+
+			@Override
+			public boolean shouldOverrideUrlLoading(WebView view, String url) {
+				return !isAllowed(Uri.parse(url));
+			}
+		});
+		webView.setWebChromeClient(new WebChromeClient());
+
+		container.addView(webView, new FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+		TextView close = new TextView(this);
+		close.setText("CLOSE MOTD");
+		close.setTextColor(Color.WHITE);
+		close.setTextSize(14.0f);
+		close.setPadding(24, 12, 24, 12);
+		close.setBackgroundColor(0x99000000);
+		close.setOnClickListener(new View.OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				hideMOTDWebView();
+			}
+		});
+
+		FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		closeParams.gravity = Gravity.TOP | Gravity.END;
+		closeParams.topMargin = 16;
+		closeParams.rightMargin = 16;
+		container.addView(close, closeParams);
+
+		root.addView(container, new FrameLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+		mWebViewContainer = container;
+		mWebView = webView;
+	}
+
+	// Called from native code through JNI (game thread)
+	public void showMOTDWebView(final String html) {
+		if (html == null || html.isEmpty()) {
+			return;
+		}
+
+		mWebViewVisible = true;
+		runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				createWebViewOverlay();
+				if (!mWebViewVisible || mWebView == null || mWebViewContainer == null) {
+					return;
+				}
+				mWebView.stopLoading();
+				mWebView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+				mWebViewContainer.bringToFront();
+				mWebViewContainer.setVisibility(View.VISIBLE);
+			}
+		});
+	}
+
+	// Called from native code through JNI, or by the overlay close button
+	public void hideMOTDWebView() {
+		mWebViewVisible = false;
+		runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				if (mWebViewContainer != null) {
+					mWebViewContainer.setVisibility(View.GONE);
+				}
+				if (mWebView != null) {
+					mWebView.stopLoading();
+					mWebView.loadUrl("about:blank");
+				}
+			}
+		});
+	}
+
+	// Called from native code through JNI to poll the overlay state
+	public boolean isMOTDWebViewVisible() {
+		return mWebViewVisible;
 	}
 
 	@Override
@@ -111,6 +259,13 @@ public class XashActivity extends SDLActivity {
 		}
 
 		int keyCode = event.getKeyCode();
+		if (mWebViewVisible && keyCode == KeyEvent.KEYCODE_BACK) {
+			if (event.getAction() == KeyEvent.ACTION_UP) {
+				hideMOTDWebView();
+			}
+			return true;
+		}
+
 		if (!mUseVolumeKeys) {
 			if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_CAMERA || keyCode == KeyEvent.KEYCODE_ZOOM_IN || keyCode == KeyEvent.KEYCODE_ZOOM_OUT) {
 				return false;

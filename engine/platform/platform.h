@@ -222,6 +222,16 @@ static inline void Platform_Vibrate( float life, char flags ) {}
 static inline void Platform_Vibrate2( float time, int low_freq, int high_freq, uint flags ) {}
 #endif
 
+#if XASH_ANDROID
+void Platform_ShowWebView( const char *html );
+void Platform_HideWebView( void );
+int Platform_IsWebViewVisible( void );
+#else
+static inline void Platform_ShowWebView( const char *html ) { (void)html; }
+static inline void Platform_HideWebView( void ) {}
+static inline int Platform_IsWebViewVisible( void ) { return 0; }
+#endif
+
 /*
 ==============================================================================
 

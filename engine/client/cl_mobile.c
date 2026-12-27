@@ -92,6 +92,21 @@ static char *pfnParseFileSafe( char *data, char *buf, const int size, unsigned i
 	return COM_ParseFileSafe( data, buf, size, flags, len, NULL );
 }
 
+static void pfnShowWebView( const char *html )
+{
+	Platform_ShowWebView( html );
+}
+
+static void pfnHideWebView( void )
+{
+	Platform_HideWebView();
+}
+
+static int pfnIsWebViewVisible( void )
+{
+	return Platform_IsWebViewVisible();
+}
+
 static void GAME_EXPORT pfnSetCustomClientID( const char *id )
 {
 	// deprecated
@@ -112,7 +127,10 @@ static const mobile_engfuncs_t gMobileEngfuncs =
 	Sys_Warn,
 	Sys_GetNativeObject,
 	pfnSetCustomClientID,
-	pfnParseFileSafe
+	pfnParseFileSafe,
+	pfnShowWebView,
+	pfnHideWebView,
+	pfnIsWebViewVisible
 };
 
 qboolean Mobile_Init( void )

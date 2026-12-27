@@ -34,6 +34,9 @@ struct jnimethods_s
 	jmethodID loadAndroidID;
 	jmethodID getAndroidID;
 	jmethodID saveAndroidID;
+	jmethodID showMOTDWebView;
+	jmethodID hideMOTDWebView;
+	jmethodID isMOTDWebViewVisible;
 } jni;
 
 void Android_Init( void )
@@ -47,6 +50,9 @@ void Android_Init( void )
 	jni.loadAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "loadAndroidID", "()Ljava/lang/String;" );
 	jni.getAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "getAndroidID", "()Ljava/lang/String;" );
 	jni.saveAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "saveAndroidID", "(Ljava/lang/String;)V" );
+	jni.showMOTDWebView = (*jni.env)->GetMethodID( jni.env, jni.actcls, "showMOTDWebView", "(Ljava/lang/String;)V" );
+	jni.hideMOTDWebView = (*jni.env)->GetMethodID( jni.env, jni.actcls, "hideMOTDWebView", "()V" );
+	jni.isMOTDWebViewVisible = (*jni.env)->GetMethodID( jni.env, jni.actcls, "isMOTDWebViewVisible", "()Z" );
 
 	SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
 	SDL_SetHint( SDL_HINT_JOYSTICK_HIDAPI_STEAM, "1" );
@@ -139,5 +145,79 @@ void Platform_ShellExecute( const char *path, const char *parms )
 {
 #if XASH_SDL
 	SDL_OpenURL( path );
+#endif // XASH_SDL
+}
+
+/*
+========================
+Platform_ShowWebView
+========================
+*/
+void Platform_ShowWebView( const char *html )
+{
+#if XASH_SDL
+	jstring jhtml;
+
+	if( !jni.env || !jni.activity || !jni.showMOTDWebView || !html )
+		return;
+
+	jhtml = (*jni.env)->NewStringUTF( jni.env, html );
+	if( !jhtml )
+	{
+		if((*jni.env)->ExceptionCheck( jni.env ))
+			(*jni.env)->ExceptionClear( jni.env );
+		return;
+	}
+
+	(*jni.env)->CallVoidMethod( jni.env, jni.activity, jni.showMOTDWebView, jhtml );
+	(*jni.env)->DeleteLocalRef( jni.env, jhtml );
+
+	if((*jni.env)->ExceptionCheck( jni.env ))
+		(*jni.env)->ExceptionClear( jni.env );
+#endif // XASH_SDL
+}
+
+/*
+========================
+Platform_HideWebView
+========================
+*/
+void Platform_HideWebView( void )
+{
+#if XASH_SDL
+	if( !jni.env || !jni.activity || !jni.hideMOTDWebView )
+		return;
+
+	(*jni.env)->CallVoidMethod( jni.env, jni.activity, jni.hideMOTDWebView );
+
+	if((*jni.env)->ExceptionCheck( jni.env ))
+		(*jni.env)->ExceptionClear( jni.env );
+#endif // XASH_SDL
+}
+
+/*
+========================
+Platform_IsWebViewVisible
+========================
+*/
+int Platform_IsWebViewVisible( void )
+{
+#if XASH_SDL
+	jboolean visible;
+
+	if( !jni.env || !jni.activity || !jni.isMOTDWebViewVisible )
+		return 0;
+
+	visible = (*jni.env)->CallBooleanMethod( jni.env, jni.activity, jni.isMOTDWebViewVisible );
+
+	if((*jni.env)->ExceptionCheck( jni.env ))
+	{
+		(*jni.env)->ExceptionClear( jni.env );
+		return 0;
+	}
+
+	return visible ? 1 : 0;
+#else
+	return 0;
 #endif // XASH_SDL
 }

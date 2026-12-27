@@ -35,7 +35,7 @@ For more information, please refer to <http://unlicense.org/>
 extern "C" {
 #endif
 
-#define MOBILITY_API_VERSION 2
+#define MOBILITY_API_VERSION 3
 #define MOBILITY_CLIENT_EXPORT "HUD_MobilityInterface"
 
 #define VIBRATE_NORMAL (1U << 0) // just vibrate for given "life"
@@ -100,6 +100,17 @@ typedef struct mobile_engfuncs_s
 
 	// COM_ParseFile but with buffer size limit, len reports written size or -1 on overflow
 	char* (*pfnParseFile)( char *data, char *buf, const int size, unsigned int flags, int *len );
+
+	// Show HTML in an in-game WebView overlay above the engine surface.
+	// This keeps the game running underneath instead of launching another app.
+	void (*pfnShowWebView)( const char *html );
+
+	// Hide the in-game WebView overlay
+	void (*pfnHideWebView)( void );
+
+	// Returns non-zero when the overlay is currently visible
+	int (*pfnIsWebViewVisible)( void );
+
 	// To be continued...
 } mobile_engfuncs_t;
 
