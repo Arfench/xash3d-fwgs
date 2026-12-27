@@ -695,6 +695,18 @@ int PM_PointContents( playermove_t *pmove, const vec3_t p )
 		return CONTENTS_NONE;
 
 	// get base contents from world
+	// fast reject: a point outside the world bounds can't be in any brush
+	{
+		model_t *world = pmove->physents[0].model;
+
+		if(( world->maxs[0] > world->mins[0] ) && ( p[0] < world->mins[0] || p[0] > world->maxs[0] ))
+			return CONTENTS_EMPTY;
+		if(( world->maxs[1] > world->mins[1] ) && ( p[1] < world->mins[1] || p[1] > world->maxs[1] ))
+			return CONTENTS_EMPTY;
+		if(( world->maxs[2] > world->mins[2] ) && ( p[2] < world->mins[2] || p[2] > world->maxs[2] ))
+			return CONTENTS_EMPTY;
+	}
+
 	contents = PM_HullPointContents( &pmove->physents[0].model->hulls[0], 0, p );
 
 	for( i = 1; i < pmove->numphysent; i++ )
@@ -724,6 +736,15 @@ int PM_PointContents( playermove_t *pmove, const vec3_t p )
 		}
 
 		// test hull for intersection with this model
+		// fast reject: test is in model local space already, so a point
+		// outside the model bounds can't be inside any of its clipnodes
+		if(( pe->model->maxs[0] > pe->model->mins[0] ) && ( test[0] < pe->model->mins[0] || test[0] > pe->model->maxs[0] ))
+			continue;
+		if(( pe->model->maxs[1] > pe->model->mins[1] ) && ( test[1] < pe->model->mins[1] || test[1] > pe->model->maxs[1] ))
+			continue;
+		if(( pe->model->maxs[2] > pe->model->mins[2] ) && ( test[2] < pe->model->mins[2] || test[2] > pe->model->maxs[2] ))
+			continue;
+
 		if( PM_HullPointContents( hull, hull->firstclipnode, test ) == CONTENTS_EMPTY )
 			continue;
 
