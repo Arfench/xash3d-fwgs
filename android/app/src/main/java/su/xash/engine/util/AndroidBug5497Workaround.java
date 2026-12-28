@@ -3,6 +3,7 @@ package su.xash.engine.util;
 import android.app.Activity;
 import android.graphics.Rect;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 
 public class AndroidBug5497Workaround {
@@ -19,6 +20,23 @@ public class AndroidBug5497Workaround {
 
 	private AndroidBug5497Workaround(Activity activity) {
 		FrameLayout content = activity.findViewById(android.R.id.content);
+		if (content == null) {
+			return;
+		}
+		if (content.getChildCount() == 0) {
+			// Content view is not attached yet (happens on newer Android);
+			// wait until the first child appears, then hook it up.
+			content.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+				@Override
+				public void onGlobalLayout() {
+					if (content.getChildCount() > 0) {
+						content.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+						new AndroidBug5497Workaround(activity);
+					}
+				}
+			});
+			return;
+		}
 		mChildOfContent = content.getChildAt(0);
 		mChildOfContent.getViewTreeObserver().addOnGlobalLayoutListener(this::possiblyResizeChildOfContent);
 		frameLayoutParams = (FrameLayout.LayoutParams) mChildOfContent.getLayoutParams();

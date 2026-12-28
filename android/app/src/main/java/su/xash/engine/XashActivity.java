@@ -95,9 +95,22 @@ public class XashActivity extends SDLActivity {
 	 * game server, so file/content access, file-url cross-origin access and
 	 * JavaScript bridges stay disabled; navigation is limited to http/https.
 	 */
+	private static final String MOTD_LOG = "/storage/emulated/0/xash/motd_debug.log";
+
+	private void motdLog(String msg) {
+		Log.i(TAG, "MOTD: " + msg);
+		try {
+			java.io.FileOutputStream fos = new java.io.FileOutputStream(MOTD_LOG, true);
+			fos.write((new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + " " + msg + "\n").getBytes("UTF-8"));
+			fos.close();
+		} catch (Throwable t) {
+		}
+	}
+
 	@SuppressWarnings("deprecation")
 	private void createWebViewOverlay() {
 		ViewGroup root = findViewById(android.R.id.content);
+		motdLog("createWebViewOverlay root=" + root + " existing=" + mWebViewContainer);
 		if (root == null || mWebViewContainer != null) {
 			return;
 		}
@@ -109,7 +122,8 @@ public class XashActivity extends SDLActivity {
 		WebView webView = new WebView(this);
 		WebSettings settings = webView.getSettings();
 		settings.setJavaScriptEnabled(true);
-		settings.setDomStorageEnabled(false);
+		settings.setDomStorageEnabled(true);
+		settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 		settings.setAllowFileAccess(false);
 		settings.setAllowContentAccess(false);
 		settings.setAllowFileAccessFromFileURLs(false);
@@ -137,8 +151,47 @@ public class XashActivity extends SDLActivity {
 			public boolean shouldOverrideUrlLoading(WebView view, String url) {
 				return !isAllowed(Uri.parse(url));
 			}
+
+			@Override
+			public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+				motdLog("onPageStarted " + url);
+			}
+
+			@Override
+			public void onPageFinished(WebView view, String url) {
+				motdLog("onPageFinished " + url + " title=" + view.getTitle());
+			}
+
+			@Override
+			public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+				motdLog("onReceivedError " + request.getUrl() + " code=" + error.getErrorCode() + " " + error.getDescription());
+			}
+
+			@Override
+			public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse errorResponse) {
+				motdLog("onReceivedHttpError " + request.getUrl() + " status=" + errorResponse.getStatusCode());
+			}
+
+			@Override
+			public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+				motdLog("onReceivedSslError " + error.getUrl() + " primary=" + error.getPrimaryError());
+				handler.proceed();
+			}
 		});
-		webView.setWebChromeClient(new WebChromeClient());
+		webView.setWebChromeClient(new WebChromeClient() {
+			@Override
+			public boolean onConsoleMessage(android.webkit.ConsoleMessage cm) {
+				motdLog("console " + cm.messageLevel() + " " + cm.message() + " @" + cm.lineNumber());
+				return true;
+			}
+
+			@Override
+			public void onProgressChanged(WebView view, int newProgress) {
+				if (newProgress == 100) {
+					motdLog("progress 100 " + view.getUrl());
+				}
+			}
+		});
 
 		container.addView(webView, new FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -176,6 +229,7 @@ public class XashActivity extends SDLActivity {
 			return;
 		}
 
+		motdLog("show len=" + html.length() + " html=[" + html + "]");
 		mWebViewVisible = true;
 		runOnUiThread(new Runnable() {
 			@Override
@@ -184,8 +238,15 @@ public class XashActivity extends SDLActivity {
 				if (!mWebViewVisible || mWebView == null || mWebViewContainer == null) {
 					return;
 				}
+				String trimmed = html.trim();
 				mWebView.stopLoading();
-				mWebView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+				if (trimmed.regionMatches(true, 0, "http://", 0, 7) || trimmed.regionMatches(true, 0, "https://", 0, 8)) {
+					motdLog("loadUrl " + trimmed);
+					mWebView.loadUrl(trimmed);
+				} else {
+					motdLog("loadDataWithBaseURL len=" + html.length());
+					mWebView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+				}
 				mWebViewContainer.bringToFront();
 				mWebViewContainer.setVisibility(View.VISIBLE);
 			}
