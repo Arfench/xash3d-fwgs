@@ -84,7 +84,8 @@ void Sys_InitLog( void )
 
 	if( Sys_CheckParm( "-log" ))
 	{
-		if( !Sys_GetParmFromCmdLine( "-log", s_ld.log_path ) || !isalnum( s_ld.log_path[0] ))
+		// accept any non-empty path, including absolute paths and paths with directories
+		if( !Sys_GetParmFromCmdLine( "-log", s_ld.log_path ) || !s_ld.log_path[0] )
 			Q_strncpy( s_ld.log_path, "engine.log", sizeof( s_ld.log_path ));
 
 		COM_DefaultExtension( s_ld.log_path, ".log", sizeof( s_ld.log_path ));
@@ -106,6 +107,19 @@ void Sys_InitLog( void )
 	{
 		s_ld.logfile = fopen( s_ld.log_path, mode );
 
+#if XASH_ANDROID
+		// current working directory is not writable on Android, retry inside basedir
+		if( !s_ld.logfile && s_ld.log_path[0] != '/' )
+		{
+			const char *basedir = getenv( "XASH3D_BASEDIR" );
+			if( basedir && basedir[0] )
+			{
+				char basedir_log_path[MAX_SYSPATH];
+				Q_snprintf( basedir_log_path, sizeof( basedir_log_path ), "%s/%s", basedir, s_ld.log_path );
+				s_ld.logfile = fopen( basedir_log_path, mode );
+			}
+		}
+#endif
 		if ( !s_ld.logfile )
 		{
 			Con_Reportf( S_ERROR "%s: can't create log file %s: %s\n", __func__, s_ld.log_path, strerror( errno ));
