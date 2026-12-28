@@ -29,6 +29,7 @@
     android.content.res.AssetManager getAssets(boolean);
     void showMOTDWebView(java.lang.String);
     void hideMOTDWebView();
+    boolean isMOTDWebViewVisible();
 }
 
 -keep,includedescriptorclasses,allowoptimization class org.libsdl.app.SDLInputConnection {
