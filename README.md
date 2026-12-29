@@ -117,3 +117,40 @@ If compiling 32-bit on amd64, make sure `PKG_CONFIG_PATH` from the previous step
 
 #### Android (Windows/Linux/macOS)
 You can just open the `android` folder in Android Studio and build from here, or use `gradlew` to build from command line.
+
+## Arfench fork: what was changed
+
+Fork of [pwd491/xash3d-fwgs](https://github.com/pwd491/xash3d-fwgs) that adds an in-game
+WebView overlay for the CS16Client MOTD on Android (Mobility API v3) and a few fixes
+found while running Counter-Strike 1.6 on older Android devices
+(Samsung GT-P5200, LineageOS 14.1 / Android 7.1.2, x86).
+
+### In-game WebView overlay (Mobility API v3)
+* `engine/mobility_int.h`, `engine/client/cl_mobile.c`, `engine/platform/platform.h`:
+  new mobile engine functions `pfnShowWebView`, `pfnHideWebView`,
+  `pfnIsWebViewVisible`; API version bumped to 3.
+* `engine/platform/android/android.c`: JNI glue calling `showMOTDWebView` /
+  `hideMOTDWebView` / `isMOTDWebViewVisible` on `XashActivity`.
+* `android/app/src/main/java/su/xash/engine/XashActivity.java`: the overlay is a
+  `FrameLayout` with a `WebView` added above the SDL surface (`addContentView`) and a
+  CLOSE MOTD button; HTML is loaded with `loadDataWithBaseURL`, bare URLs with `loadUrl`;
+  DOM storage and mixed content enabled; navigation handled inside the WebView; the
+  WebView is released in `onDestroy`; MOTD diagnostics go to logcat (`XashActivity`
+  tag, `MOTD:` prefix).
+* `android/app/proguard-rules.pro`: keep the JNI-called MOTD WebView methods from being
+  stripped by R8.
+* `android/app/build.gradle.kts`: gradle ABI override defaults to the upstream set
+  (`armeabi-v7a,arm64-v8a,x86`).
+
+### Engine fixes
+* `engine/common/pm_trace.c`: `PM_PointContents` rejects points outside a brush model's
+  bounds before walking clipnodes (fixes the 100% CPU freeze in the raindrop spawn loop).
+* `engine/common/sys_con.c`: allow absolute `-log` path, fall back to basedir on Android.
+
+### CI
+* `.github/workflows/android-apk.yml`: standalone Android APK workflow (manual
+  `workflow_dispatch` or changes under `android/`, `engine/`, `scripts/gha/`), with
+  `SDL_VERSION` set in the job env so `deps_android.sh` gets a valid SDL URL.
+
+Tested with [Arfench/cs16-client](https://github.com/Arfench/cs16-client) on GT-P5200
+(LineageOS 14.1, Android 7.1.2, x86).
